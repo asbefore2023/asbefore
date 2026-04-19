@@ -1,8 +1,46 @@
+import { useState, useEffect } from 'react';
 import { Scale, TrendingUp, Building } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 
+function getYouTubeEmbedUrl(url: string): string | null {
+  try {
+    const u = new URL(url);
+    let videoId: string | null = null;
+    if (u.hostname === 'youtu.be') {
+      videoId = u.pathname.slice(1).split('?')[0];
+    } else if (u.hostname.includes('youtube.com')) {
+      videoId = u.searchParams.get('v');
+    }
+    return videoId ? `https://www.youtube.com/embed/${videoId}?fs=1` : null;
+  } catch {
+    return null;
+  }
+}
+
+const DEFAULT_VIDEOS = ['https://youtu.be/JqSKzCb5ErI?si=vcXuo5tEQgfpKUNT'];
+
+function loadVideos(): string[] {
+  try {
+    const stored = localStorage.getItem('course_2_videos');
+    if (stored) return JSON.parse(stored);
+    const legacy = localStorage.getItem('course_2_video_url');
+    return legacy ? [legacy] : DEFAULT_VIDEOS;
+  } catch {
+    return DEFAULT_VIDEOS;
+  }
+}
+
 export default function CoursesSection() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const [videos, setVideos] = useState<string[]>([]);
+  const isRTL = language === 'he';
+
+  useEffect(() => {
+    const load = () => setVideos(loadVideos());
+    load();
+    window.addEventListener('course2VideoUpdated', load);
+    return () => window.removeEventListener('course2VideoUpdated', load);
+  }, []);
 
   const courses = [
     { icon: Scale, titleKey: 'courses.1.title', descKey: 'courses.1.desc' },
@@ -35,6 +73,33 @@ export default function CoursesSection() {
             );
           })}
         </div>
+
+        {videos.some(url => getYouTubeEmbedUrl(url)) && (
+          <div
+            className="mt-10 flex gap-6 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth"
+            dir={isRTL ? 'rtl' : 'ltr'}
+            style={{ scrollbarWidth: 'thin' }}
+          >
+            {videos.map((url, i) => {
+              const embedUrl = getYouTubeEmbedUrl(url);
+              if (!embedUrl) return null;
+              return (
+                <div
+                  key={i}
+                  className="shrink-0 w-full max-w-3xl mx-auto snap-center rounded-2xl overflow-hidden shadow-2xl aspect-video"
+                >
+                  <iframe
+                    src={embedUrl}
+                    title={`Course video ${i + 1}`}
+                    className="w-full h-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );
